@@ -1,0 +1,17 @@
+include MANIFEST.in
+include requirements.txt
+include *.json
+include *.md
+include *.txt
+recursive-include project_credentials *.css
+recursive-include project_credentials *.csv
+recursive-include project_credentials *.html
+recursive-include project_credentials *.ico
+recursive-include project_credentials *.js
+recursive-include project_credentials *.json
+recursive-include project_credentials *.md
+recursive-include project_credentials *.png
+recursive-include project_credentials *.py
+recursive-include project_credentials *.svg
+recursive-include project_credentials *.txt
+recursive-exclude project_credentials *.pyc
