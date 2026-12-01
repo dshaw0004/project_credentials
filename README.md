@@ -5,7 +5,7 @@ Frappe/ERPNext app for sharing project-wise logins with assigned employees.
 ## Install
 ```
 cd ~/frappe-bench
-bench get-app https://github.com/dshaw0004/project_credentials.git
+bench get-app https://github.com/<your-org>/project_credentials.git
 bench --site <yoursite> install-app project_credentials
 bench --site <yoursite> migrate
 bench restart

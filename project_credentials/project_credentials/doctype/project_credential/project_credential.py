@@ -63,3 +63,25 @@ def has_permission(doc, ptype=None, user=None):
     if doc.is_organisation_account:
         return True
     return bool(doc.employee) and doc.employee == _user_employee(user)
+
+
+@frappe.whitelist()
+def reveal_password(name):
+    """Return the plain password if the caller may read this credential, and log the view."""
+    doc = frappe.get_doc("Project Credential", name)
+    if not frappe.has_permission("Project Credential", "read", doc=doc):
+        frappe.throw(_("Not permitted"), frappe.PermissionError)
+
+    password = doc.get_password("password", raise_exception=False)
+
+    frappe.get_doc(
+        {
+            "doctype": "Comment",
+            "comment_type": "Info",
+            "reference_doctype": "Project Credential",
+            "reference_name": name,
+            "content": _("{0} viewed the password").format(frappe.session.user),
+        }
+    ).insert(ignore_permissions=True)
+
+    return password
