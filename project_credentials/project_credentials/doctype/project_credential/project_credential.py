@@ -18,13 +18,18 @@ def _is_manager(user):
     return user == "Administrator" or bool(MANAGER_ROLES & set(frappe.get_roles(user)))
 
 
-def _user_projects(user):
-    # Employees are "assigned" to a project through the standard Project > Users table
-    return frappe.get_all(
+def _user_project_access(user):
+    """Returns {project: has_organisation_access} for the projects this user is assigned to."""
+    rows = frappe.get_all(
         "Project User",
         filters={"user": user, "parenttype": "Project"},
-        pluck="parent",
+        fields=["parent", "has_organisation_access"],
     )
+    access = {}
+    for r in rows:
+        # if the user appears twice, keep the more permissive value
+        access[r.parent] = bool(access.get(r.parent) or r.has_organisation_access)
+    return access
 
 
 def _user_employee(user):
@@ -32,36 +37,52 @@ def _user_employee(user):
 
 
 def get_permission_query_conditions(user=None):
-    """Restricts list views / reports / API queries."""
     user = user or frappe.session.user
     if _is_manager(user):
         return ""
 
-    projects = _user_projects(user)
-    if not projects:
+    access = _user_project_access(user)
+    if not access:
         return "1=0"
 
     employee = _user_employee(user)
-    project_list = ", ".join(frappe.db.escape(p) for p in projects)
-    cond = f"`tabProject Credential`.enabled = 1 and `tabProject Credential`.project in ({project_list})"
+    all_projects = list(access)
+    org_projects = [p for p, has_org in access.items() if has_org]
+    t = "`tabProject Credential`"
 
-    owner_cond = "`tabProject Credential`.is_organisation_account = 1"
+    def in_list(projects):
+        return ", ".join(frappe.db.escape(p) for p in projects)
+
+    clauses = []
     if employee:
-        owner_cond += f" or `tabProject Credential`.employee = {frappe.db.escape(employee)}"
-    return f"({cond} and ({owner_cond}))"
+        clauses.append(
+            f"({t}.is_organisation_account = 0 and {t}.employee = {frappe.db.escape(employee)} "
+            f"and {t}.project in ({in_list(all_projects)}))"
+        )
+    if org_projects:
+        clauses.append(
+            f"({t}.is_organisation_account = 1 and {t}.project in ({in_list(org_projects)}))"
+        )
+    if not clauses:
+        return "1=0"
+
+    return f"({t}.enabled = 1 and ({' or '.join(clauses)}))"
 
 
 def has_permission(doc, ptype=None, user=None):
-    """Restricts single-document access (including password reveal)."""
     user = user or frappe.session.user
     if _is_manager(user):
         return True
-    if ptype not in (None, "read"):
+    if ptype not in (None, "read") or not doc.enabled:
         return False
-    if not doc.enabled or doc.project not in _user_projects(user):
+
+    access = _user_project_access(user)
+    if doc.project not in access:
         return False
+
     if doc.is_organisation_account:
-        return True
+        return access[doc.project]
+
     return bool(doc.employee) and doc.employee == _user_employee(user)
 
 
