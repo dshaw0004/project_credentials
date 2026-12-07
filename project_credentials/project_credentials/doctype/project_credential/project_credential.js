@@ -2,6 +2,18 @@ frappe.ui.form.on("Project Credential", {
 	refresh(frm) {
 		if (frm.is_new()) return;
 
+		// Normal employees: everything read-only except the password
+		const is_manager =
+			frappe.user_roles.includes("System Manager") ||
+			frappe.user_roles.includes("Credential Manager");
+		if (!is_manager) {
+			Object.keys(frm.fields_dict).forEach((fieldname) => {
+				if (fieldname !== "password") {
+					frm.set_df_property(fieldname, "read_only", 1);
+				}
+			});
+		}
+
 		const fetch_password = () =>
 			frappe.call({
 				method: "project_credentials.project_credentials.doctype.project_credential.project_credential.reveal_password",
